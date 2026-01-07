@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Załamanie światła – prawo Snelliusa</title>
+    <style>
+      body {
+        margin: 0;
+        font-family: Arial, sans-serif;
+        background: #f6f7fb;
+        color: #111;
+      }
+      .wrap {
+        max-width: 1100px;
+        margin: 24px auto;
+        padding: 0 16px;
+        display: grid;
+        grid-template-columns: 360px 1fr;
+        gap: 16px;
+      }
+      .card {
+        background: #fff;
+        border: 1px solid #e6e8ef;
+        border-radius: 14px;
+        padding: 14px;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.05);
+      }
+      h1 {
+        font-size: 18px;
+        margin: 0 0 12px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 10px;
+        align-items: center;
+        margin: 10px 0;
+      }
+      label {
+        font-size: 13px;
+      }
+      input[type="range"] {
+        width: 100%;
+      }
+      .val {
+        font-variant-numeric: tabular-nums;
+        font-size: 13px;
+        padding: 4px 8px;
+        border: 1px solid #e6e8ef;
+        border-radius: 10px;
+        background: #fafbff;
+      }
+      canvas {
+        width: 100%;
+        height: 520px;
+        display: block;
+        border-radius: 14px;
+        border: 1px solid #e6e8ef;
+        background: #fff;
+      }
+      .small {
+        font-size: 12px;
+        color: #555;
+        margin-top: 10px;
+        line-height: 1.45;
+      }
+      .btns {
+        display: flex;
+        gap: 10px;
+        margin-top: 12px;
+      }
+      button {
+        border: 1px solid #d8dbe6;
+        background: #fff;
+        border-radius: 12px;
+        padding: 10px 12px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #f2f4ff;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="card">
+        <h1>Załamanie światła (prawo Snelliusa)</h1>
+
+        <div class="row">
+          <label for="n1">Współczynnik załamania n₁ (góra)</label>
+          <div class="val" id="n1Val"></div>
+        </div>
+        <input
+          id="n1"
+          type="range"
+          min="1.00"
+          max="2.50"
+          step="0.01"
+          value="1.00"
+        />
+
+        <div class="row">
+          <label for="n2">Współczynnik załamania n₂ (dół)</label>
+          <div class="val" id="n2Val"></div>
+        </div>
+        <input
+          id="n2"
+          type="range"
+          min="1.00"
+          max="2.50"
+          step="0.01"
+          value="1.50"
+        />
+
+        <div class="row">
+          <label for="theta">Kąt padania θ₁ (°)</label>
+          <div class="val" id="thetaVal"></div>
+        </div>
+        <input id="theta" type="range" min="0" max="89" step="1" value="35" />
+
+        <div class="row">
+          <label for="showNormal">Pokaż normalną</label>
+          <input id="showNormal" type="checkbox" checked />
+        </div>
+
+        <div class="btns">
+          <button id="swapBtn">Zamień ośrodki</button>
+          <button id="resetBtn">Reset</button>
+        </div>
+
+        <div class="small" id="info"></div>
+      </div>
+
+      <div class="card">
+        <canvas id="c"></canvas>
+        <div class="small">
+          Góra: ośrodek 1 (n₁), dół: ośrodek 2 (n₂). Granica to linia pozioma.
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (() => {
+        const canvas = document.getElementById("c");
+        const ctx = canvas.getContext("2d");
+
+        const n1 = document.getElementById("n1");
+        const n2 = document.getElementById("n2");
+        const theta = document.getElementById("theta");
+        const showNormal = document.getElementById("showNormal");
+
+        const n1Val = document.getElementById("n1Val");
+        const n2Val = document.getElementById("n2Val");
+        const thetaVal = document.getElementById("thetaVal");
+        const info = document.getElementById("info");
+
+        const swapBtn = document.getElementById("swapBtn");
+        const resetBtn = document.getElementById("resetBtn");
+
+        function resize() {
+          const dpr = window.devicePixelRatio || 1;
+          const rect = canvas.getBoundingClientRect();
+          canvas.width = Math.floor(rect.width * dpr);
+          canvas.height = Math.floor(rect.height * dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        function degToRad(d) {
+          return (d * Math.PI) / 180;
+        }
+        function radToDeg(r) {
+          return (r * 180) / Math.PI;
+        }
+
+        function compute() {
+          const N1 = parseFloat(n1.value);
+          const N2 = parseFloat(n2.value);
+          const t1 = degToRad(parseFloat(theta.value));
+
+          // Snell: n1 sin(t1) = n2 sin(t2)
+          const s2 = (N1 / N2) * Math.sin(t1);
+
+          let tir = false;
+          let t2 = 0;
+
+          if (Math.abs(s2) > 1) {
+            // całkowite wewnętrzne odbicie
+            tir = true;
+            t2 = null;
+          } else {
+            t2 = Math.asin(s2);
+          }
+
+          // kąt krytyczny tylko gdy n1 > n2
+          let tCrit = null;
+          if (N1 > N2) {
+            tCrit = Math.asin(N2 / N1); // rad
+          }
+
+          return { N1, N2, t1, t2, tir, tCrit };
+        }
+
+        function updateUI() {
+          n1Val.textContent = parseFloat(n1.value).toFixed(2);
+          n2Val.textContent = parseFloat(n2.value).toFixed(2);
+          thetaVal.textContent = parseFloat(theta.value).toFixed(0);
+
+          const m = compute();
+          let html = `<b>Prawo Snelliusa:</b> n₁·sin(θ₁) = n₂·sin(θ₂)<br><br>`;
+          html += `n₁ = ${m.N1.toFixed(2)}, n₂ = ${m.N2.toFixed(2)}<br>`;
+          html += `θ₁ = ${radToDeg(m.t1).toFixed(1)}°<br>`;
+
+          if (m.tir) {
+            html += `<b>Wynik:</b> całkowite wewnętrzne odbicie (brak promienia załamanego).<br>`;
+          } else {
+            html += `θ₂ = ${radToDeg(m.t2).toFixed(1)}°<br>`;
+          }
+
+          if (m.tCrit !== null) {
+            html += `Kąt krytyczny θc = ${radToDeg(m.tCrit).toFixed(
+              1
+            )}° (gdy θ₁ > θc → CWO)<br>`;
+          } else {
+            html += `Kąt krytyczny: brak (bo n₁ ≤ n₂).<br>`;
+          }
+
+          info.innerHTML = html;
+        }
+
+        function draw() {
+          const w = canvas.getBoundingClientRect().width;
+          const h = canvas.getBoundingClientRect().height;
+
+          ctx.clearRect(0, 0, w, h);
+
+          const m = compute();
+          const midY = h * 0.55; // granica ośrodków
+
+          // tła ośrodków
+          ctx.save();
+          ctx.fillStyle = "rgba(37,99,235,0.06)";
+          ctx.fillRect(0, 0, w, midY);
+          ctx.fillStyle = "rgba(34,197,94,0.06)";
+          ctx.fillRect(0, midY, w, h - midY);
+          ctx.restore();
+
+          // granica
+          ctx.save();
+          ctx.strokeStyle = "rgba(0,0,0,0.35)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(0, midY);
+          ctx.lineTo(w, midY);
+          ctx.stroke();
+          ctx.restore();
+
+          // punkt padania na środku
+          const P = { x: w * 0.5, y: midY };
+
+          // normalna (prosta pionowa)
+          if (showNormal.checked) {
+            ctx.save();
+            ctx.strokeStyle = "rgba(0,0,0,0.25)";
+            ctx.setLineDash([6, 6]);
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(P.x, 20);
+            ctx.lineTo(P.x, h - 20);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // promień padający: z góry do punktu, pod kątem θ1 do normalnej
+          // Jeśli normalna jest pionowa, to kąt do pionu => kierunek ma składowe:
+          // dx = sin(θ), dy = cos(θ) (w dół)
+          const L = 260; // długość promieni
+          const dx1 = Math.sin(m.t1);
+          const dy1 = Math.cos(m.t1);
+
+          const A = { x: P.x - dx1 * L, y: P.y - dy1 * L }; // punkt startowy promienia padającego (w górnym ośrodku)
+
+          // promień odbity: symetryczny względem normalnej => dx zmienia znak, dy w górę
+          const B = { x: P.x + dx1 * L, y: P.y - dy1 * L };
+
+          // promień załamany: w dół (ośrodek 2)
+          let C = null;
+          if (!m.tir) {
+            const dx2 = Math.sin(m.t2);
+            const dy2 = Math.cos(m.t2);
+            C = { x: P.x + dx2 * L, y: P.y + dy2 * L };
+          }
+
+          // rysuj promienie
+          ctx.save();
+          ctx.lineWidth = 4;
+
+          // padający
+          ctx.strokeStyle = "#111";
+          ctx.beginPath();
+          ctx.moveTo(A.x, A.y);
+          ctx.lineTo(P.x, P.y);
+          ctx.stroke();
+
+          // odbity (cieniej)
+          ctx.strokeStyle = "rgba(0,0,0,0.35)";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(P.x, P.y);
+          ctx.lineTo(B.x, B.y);
+          ctx.stroke();
+
+          // załamany
+          if (C) {
+            ctx.strokeStyle = "#2563eb";
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(P.x, P.y);
+            ctx.lineTo(C.x, C.y);
+            ctx.stroke();
+          } else {
+            // jeżeli CWO, podkreśl tylko odbicie
+            ctx.save();
+            ctx.fillStyle = "rgba(231,76,60,0.9)";
+            ctx.font = "14px Arial";
+            ctx.fillText("CWO: brak promienia załamanego", 16, 24);
+            ctx.restore();
+          }
+
+          // punkt
+          ctx.fillStyle = "#111";
+          ctx.beginPath();
+          ctx.arc(P.x, P.y, 6, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.restore();
+
+          // podpisy
+          ctx.save();
+          ctx.fillStyle = "rgba(0,0,0,0.75)";
+          ctx.font = "13px Arial";
+          ctx.fillText(
+            `θ₁ = ${radToDeg(m.t1).toFixed(1)}°`,
+            P.x - 160,
+            P.y - 90
+          );
+          if (!m.tir)
+            ctx.fillText(
+              `θ₂ = ${radToDeg(m.t2).toFixed(1)}°`,
+              P.x + 30,
+              P.y + 110
+            );
+          ctx.restore();
+        }
+
+        function render() {
+          updateUI();
+          draw();
+        }
+
+        function reset() {
+          n1.value = "1.00";
+          n2.value = "1.50";
+          theta.value = "35";
+          showNormal.checked = true;
+          render();
+        }
+
+        swapBtn.addEventListener("click", () => {
+          const a = n1.value;
+          n1.value = n2.value;
+          n2.value = a;
+          render();
+        });
+
+        resetBtn.addEventListener("click", reset);
+
+        [n1, n2, theta, showNormal].forEach((el) =>
+          el.addEventListener("input", render)
+        );
+        window.addEventListener("resize", () => {
+          resize();
+          render();
+        });
+
+        resize();
+        reset();
+      })();
+    </script>
+  </body>
+</html>
